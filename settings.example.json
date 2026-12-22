@@ -1,0 +1,40 @@
+{
+  "engine_url": "http://127.0.0.1:9931",
+  "nodes": [
+    {
+      "name": "local",
+      "url": "http://127.0.0.1:9931"
+    }
+  ],
+  "workspace": "/path/to/your/workspace",
+  "tts": {
+    "url": "http://127.0.0.1:8880",
+    "voice": "vivian",
+    "language": "English",
+    "instructions": "",
+    "auto_read": false,
+    "volume": 1.0,
+    "temperature": null,
+    "top_k": null,
+    "top_p": null,
+    "repetition_penalty": null,
+    "seed": null,
+    "presets": {}
+  },
+  "stt": {
+    "url": "http://127.0.0.1:8881",
+    "mode": "handsfree",
+    "auto_send": true,
+    "language": "en",
+    "silence_ms": 1800,
+    "threshold": 0.012,
+    "device_id": "",
+    "device_label": ""
+  },
+  "default": {
+    "system_prompt": "",
+    "tools": null,
+    "sampling": {}
+  },
+  "models": {}
+}

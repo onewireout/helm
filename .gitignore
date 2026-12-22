@@ -1,0 +1,18 @@
+# Local configuration & state
+settings.json
+tuning_presets.json
+sessions/
+scratch/
+memory/
+
+# Local TLS certificates/keys
+tls/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS / editor
+.DS_Store
+*.swp

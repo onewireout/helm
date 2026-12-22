@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>helm</title>
+<link rel="stylesheet" href="style.css">
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+}
+</script>
+</head>
+<body>
+<div class="pcb-internals" aria-hidden="true">
+  <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <pattern id="hexMesh" width="28" height="48.5" patternUnits="userSpaceOnUse">
+        <path d="M14 0 L28 8.08 V24.25 L14 32.33 L0 24.25 V8.08 Z M0 32.33 L14 40.41 L28 32.33 M14 40.41 V48.5" fill="none" stroke="rgba(216,213,207,0.035)" stroke-width="0.8"/>
+      </pattern>
+    </defs>
+    <rect width="1440" height="900" fill="url(#hexMesh)"/>
+    <g fill="none" stroke="var(--copper-line)" stroke-width="1.8">
+      <path d="M 0 110 H 260 L 320 170 H 610 L 650 210 H 1020 L 1070 160 H 1440"/>
+      <path d="M 0 118 H 254 L 314 178 H 604 L 644 218 H 1026 L 1076 168 H 1440"/>
+      <path d="M 0 126 H 248 L 308 188 H 598 L 638 226 H 1032"/>
+      <path d="M 1180 0 V 250 L 1110 320 V 640 L 1180 710 H 1440"/>
+      <path d="M 1190 0 V 256 L 1120 326 V 634 L 1190 704 H 1440"/>
+      <path d="M 140 900 V 640 L 220 560 H 540 L 610 490 H 890 L 940 540 H 1120"/>
+    </g>
+    <g fill="none" stroke="var(--teal-line)" stroke-width="1.6">
+      <path d="M 80 0 V 280 L 150 350 V 590 L 90 650 V 900"/>
+      <path d="M 90 0 V 274 L 160 344 V 596 L 100 656 V 900"/>
+      <path d="M 480 900 V 740 L 550 670 H 820 L 880 610 V 390"/>
+    </g>
+    <g stroke="var(--copper-line)" fill="var(--pcb-bg)" stroke-width="1.1">
+      <circle cx="320" cy="170" r="3"/>
+      <circle cx="650" cy="210" r="3"/>
+      <circle cx="1070" cy="160" r="3"/>
+      <circle cx="1110" cy="320" r="3"/>
+      <circle cx="220" cy="560" r="3"/>
+      <circle cx="610" cy="490" r="3"/>
+    </g>
+    <g fill="rgba(216,213,207,0.16)" font-family="monospace" font-size="10">
+      <text x="24" y="102">BUS_01 // COPPER_12V</text>
+      <text x="1126" y="314">J4 // ENGRAM_MMAP</text>
+      <text x="556" y="662">CLK_SYNC // HELM</text>
+    </g>
+  </svg>
+</div>
+
+<header class="hex-fade">
+  <div class="unit-badge chamfer-sm"><span class="led" id="headerLed"></span>HELM // 04</div>
+  <div class="controls">
+    <label>host
+      <span class="dd" id="nodeDD">
+        <select id="nodeSel" hidden></select>
+        <button type="button" class="dd-btn" id="nodeBtn" aria-haspopup="listbox"></button>
+        <div class="dd-list" id="nodeList" role="listbox" hidden></div>
+      </span>
+    </label>
+    <label>model
+      <span class="dd" id="modelDD">
+        <select id="model" hidden></select>
+        <button type="button" class="dd-btn" id="modelBtn" aria-haspopup="listbox"></button>
+        <div class="dd-list" id="modelList" role="listbox" hidden></div>
+      </span>
+    </label>
+    <label>effort
+      <span class="dd" id="reasonDD">
+        <select id="reasoning" hidden>
+          <option value="off">off</option>
+          <option value="low">low</option>
+          <option value="medium" selected>medium</option>
+          <option value="xhigh">xhigh</option>
+        </select>
+        <button type="button" class="dd-btn" id="reasonBtn" aria-haspopup="listbox"></button>
+        <div class="dd-list" id="reasonList" role="listbox" hidden></div>
+      </span>
+    </label>
+    <label class="tools-rocker" id="toolsRocker">
+      <input type="checkbox" id="toolsToggle" checked hidden>
+      <span class="stencil">tools</span>
+      <span class="rocker-track"><span class="rocker-knob"></span></span>
+      <span class="rocker-state" id="toolsStateText">ON</span>
+    </label>
+  </div>
+  <div class="pactions" id="presetActions" hidden>
+    <button id="addPreset">add preset</button>
+    <button id="savePresets">save + apply</button>
+    <span id="presetStatus"></span>
+  </div>
+  <div class="nav-right">
+    <button id="compactBtn" hidden title="Summarize older turns to free context">compact</button>
+    <button id="newChat">new</button>
+    <button id="sessionsToggle">sessions</button>
+    <button id="memoryToggle">memory</button>
+    <button id="voiceToggle">voice</button>
+    <button id="inspectToggle">inspect</button>
+    <button id="settingsToggle">settings</button>
+    <button id="viewToggle">presets</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="rail" id="telemetryRail">
+    <section class="plate chamfer module">
+      <div class="module-head">
+        <span id="unitLabel">LCPP // STANDBY</span>
+        <span class="led" id="unitLed"></span>
+      </div>
+      <div class="recess-bay hex-bg">
+        <div class="kv-grid">
+          <span class="kv-k">STATE</span><span class="kv-v" id="telState">--</span>
+          <span class="kv-k">QUANT</span><span class="kv-v" id="telQuant">--</span>
+          <span class="kv-k">RATE</span><span class="kv-v teal" id="telRate">-- tok/s</span>
+          <span class="kv-k">KV</span><span class="kv-v" id="telKv">--</span>
+          <span class="kv-k">SPLIT</span><span class="kv-v" id="telSplit">--</span>
+        </div>
+        <div class="ctx-row">
+          <span class="kv-k" id="ctxUsage">0 ctx</span>
+          <div class="ctx-ticks" id="ctxTicks">
+            <div class="tick"></div><div class="tick"></div><div class="tick"></div><div class="tick"></div>
+            <div class="tick"></div><div class="tick"></div><div class="tick"></div><div class="tick"></div>
+          </div>
+          <span class="kv-v teal" id="ctxPct">0%</span>
+        </div>
+        <div class="spark" id="spark" title="Recent turn decode rate (tok/s)"></div>
+      </div>
+      <div class="panel-seam" id="layerSeam">LAYER_ALLOC</div>
+      <div class="caution-bar" id="spillBar" hidden>
+        <span>&#9888; CPU-MOE SPILL</span>
+        <span id="spillText">0 LAYERS</span>
+      </div>
+      <div class="layer-strip" id="layerStrip"></div>
+    </section>
+
+    <section class="plate chamfer module">
+      <div class="module-head">
+        <span>RUNTIME // STATE</span>
+        <span class="led copper" id="busLed"></span>
+      </div>
+      <div class="life-strip" id="lifeStrip">
+        <span><span class="pulse"></span><strong id="lifeText">IDLE // READY</strong></span>
+        <span class="kv-k" id="lifeTimer">0.0s</span>
+      </div>
+      <div class="panel-seam">SYS.OK // HELM</div>
+    </section>
+  </aside>
+
+  <main id="log" class="recess-bay hex-bg">
+    <div class="reg-mark"><span id="streamMark">+ 2026-12-04 // STREAM</span><span>+</span></div>
+  </main>
+</div>
+
+<div id="presetsView" hidden>
+  <div id="presetCards"></div>
+</div>
+
+<div id="settingsView" hidden>
+  <div id="settingsPanel"></div>
+</div>
+
+<div id="inspectView" hidden>
+  <div id="inspectPanel"></div>
+</div>
+
+<div id="sessionsView" hidden>
+  <div id="sessionsList"></div>
+</div>
+
+<div id="memoryView" hidden>
+  <div id="memoryPanel"></div>
+</div>
+
+<div id="voiceView" hidden>
+  <div id="voicePanel"></div>
+</div>
+
+<div id="error" hidden></div>
+
+<footer class="hex-fade">
+  <button id="micBtn" type="button" title="Toggle voice input (hands-free / click-to-talk)">mic</button>
+  <textarea id="input" rows="1" placeholder="Enter command or prompt..."></textarea>
+  <button id="send">send</button>
+  <button id="stop" hidden>stop</button>
+</footer>
+
+<script src="markdown.js"></script>
+<script src="views.js"></script>
+<script src="inspector.js"></script>
+<script src="settings.js"></script>
+<script src="sessions.js"></script>
+<script src="memory.js"></script>
+<script src="voice.js"></script>
+<script src="stt.js"></script>
+<script src="app.js"></script>
+<script src="presets.js"></script>
+</body>
+</html>
