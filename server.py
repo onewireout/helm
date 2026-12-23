@@ -3,6 +3,7 @@
 import json
 import os
 import ssl
+import struct
 import sys
 import urllib.error
 import urllib.parse
@@ -46,6 +47,87 @@ def _stt_url():
 def _proxy_get(url, timeout=5):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return r.read()
+
+
+_GGUF_META_CACHE = {}
+_GGUF_SCALAR_SIZES = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+
+
+def _gguf_meta(path):
+    """Read block_count / expert counts from a local GGUF header (cached by path+mtime)."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    cached = _GGUF_META_CACHE.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    info = {}
+    try:
+        with open(path, "rb") as f:
+            if f.read(4) != b"GGUF":
+                return None
+            f.seek(4, 1)  # version
+            _n_tensors, n_kv = struct.unpack("<QQ", f.read(16))
+
+            def rstr():
+                n = struct.unpack("<Q", f.read(8))[0]
+                return f.read(n).decode("utf-8", "replace")
+
+            def skip(t):
+                if t == 8:
+                    f.seek(struct.unpack("<Q", f.read(8))[0], 1)
+                elif t == 9:
+                    at, an = struct.unpack("<IQ", f.read(12))
+                    if at in _GGUF_SCALAR_SIZES:
+                        f.seek(_GGUF_SCALAR_SIZES[at] * an, 1)
+                    else:
+                        for _ in range(an):
+                            skip(at)
+                else:
+                    f.seek(_GGUF_SCALAR_SIZES[t], 1)
+
+            for _ in range(n_kv):
+                k = rstr()
+                t = struct.unpack("<I", f.read(4))[0]
+                if k.endswith(".block_count") and t in (4, 5):
+                    info["n_layers"] = struct.unpack("<I" if t == 4 else "<i", f.read(4))[0]
+                elif k.endswith(".expert_count") and t in (4, 5):
+                    info["n_experts"] = struct.unpack("<I" if t == 4 else "<i", f.read(4))[0]
+                elif k.endswith(".expert_used_count") and t in (4, 5):
+                    info["n_experts_used"] = struct.unpack("<I" if t == 4 else "<i", f.read(4))[0]
+                else:
+                    skip(t)
+                if "n_layers" in info and ("n_experts" in info or len(info) >= 3):
+                    pass
+    except Exception:
+        return None
+    _GGUF_META_CACHE[path] = (mtime, info or None)
+    return info or None
+
+
+def _enrich_models(raw_bytes):
+    """Attach local GGUF layer/expert counts to /v1/models JSON when available."""
+    try:
+        data = json.loads(raw_bytes)
+        for m in data.get("data") or []:
+            args = ((m.get("status") or {}).get("args")) or []
+            mpath = None
+            for flag in ("--model", "-m"):
+                if flag in args:
+                    idx = args.index(flag)
+                    if idx + 1 < len(args):
+                        mpath = args[idx + 1]
+                        break
+            gmeta = _gguf_meta(mpath)
+            if gmeta:
+                meta = m.setdefault("meta", {})
+                meta.update(gmeta)
+        return json.dumps(data).encode()
+    except Exception:
+        return raw_bytes
 
 
 COMPACT_SYSTEM = (
@@ -210,7 +292,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/models":
             try:
-                self._send(200, _proxy_get(_engine_url() + "/v1/models"), "application/json")
+                raw = _proxy_get(_engine_url() + "/v1/models")
+                self._send(200, _enrich_models(raw), "application/json")
             except Exception as e:
                 self._json(502, {"error": str(e)})
             return

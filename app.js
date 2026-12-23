@@ -17,6 +17,7 @@ const telKv = document.getElementById('telKv');
 const telSplit = document.getElementById('telSplit');
 const spillBar = document.getElementById('spillBar');
 const spillText = document.getElementById('spillText');
+const layerSeam = document.getElementById('layerSeam');
 const layerStrip = document.getElementById('layerStrip');
 const ctxTicks = document.getElementById('ctxTicks');
 const ctxPct = document.getElementById('ctxPct');
@@ -96,18 +97,42 @@ function updateTelemetryPanel() {
   if (telRate) telRate.textContent = lastTps ? `${lastTps.toFixed(1)} tok/s` : '-- tok/s';
   if (telKv) telKv.textContent = meta.kv || '--';
   if (telSplit) telSplit.textContent = meta.split || '--';
+  const total = meta.nLayers || 40;
+  const cpuMoeN = Math.min(total, meta.cpuMoe || 0);
+  const nglN = (meta.ngl !== null && meta.ngl !== undefined) ? Math.max(0, Math.min(total, meta.ngl)) : total;
+  let gpuCount = 0;
+  const states = [];
+  for (let i = 0; i < total; i++) {
+    if (i >= nglN) {
+      states.push('cpu');
+    } else if (i < cpuMoeN) {
+      states.push('cpu-moe');
+    } else {
+      states.push('gpu');
+      gpuCount++;
+    }
+  }
+  const cpuCount = total - gpuCount;
   if (spillBar && spillText) {
-    const cpuN = meta.cpuMoe || 0;
-    spillBar.hidden = cpuN <= 0;
-    if (cpuN > 0) spillText.textContent = `${cpuN} LAYERS`;
+    spillBar.hidden = cpuCount <= 0;
+    if (cpuCount > 0) spillText.textContent = `${cpuCount}/${total} LAYERS`;
+  }
+  if (layerSeam) {
+    const label = meta.nLayers
+      ? (cpuCount > 0 ? `LAYER_ALLOC // ${gpuCount} GPU · ${cpuCount} CPU` : `LAYER_ALLOC // ${gpuCount}/${total} GPU`)
+      : 'LAYER_ALLOC';
+    layerSeam.textContent = label;
+    layerSeam.title = meta.nExperts
+      ? `${total} layers · ${meta.nExperts} experts (${meta.nExpertsUsed || '?'} active/token)`
+      : (meta.nLayers ? `${total} layers (dense)` : 'Layer count unavailable');
   }
   if (layerStrip) {
     layerStrip.innerHTML = '';
-    const total = 40;
-    const cpuN = Math.min(total, meta.cpuMoe || 0);
     for (let i = 0; i < total; i++) {
+      const st = states[i];
       const d = document.createElement('div');
-      d.className = 'layer-cell' + (i < cpuN ? ' cpu' : '');
+      d.className = 'layer-cell' + (st === 'gpu' ? '' : ' cpu');
+      d.title = `Layer ${i} · ${st === 'gpu' ? 'GPU' : (st === 'cpu-moe' ? 'CPU-MOE' : 'CPU')}`;
       layerStrip.appendChild(d);
     }
   }
@@ -234,14 +259,20 @@ async function loadModels() {
       const k = argVal(args, ['--cache-type-k', '-ctk']);
       const v = argVal(args, ['--cache-type-v', '-ctv']);
       const ncmoe = argVal(args, ['--n-cpu-moe', '-ncmoe']);
+      const nglRaw = argVal(args, ['--n-gpu-layers', '-ngl']);
       const mpath = argVal(args, ['--model', '-m']) || '';
       const qmatch = mpath.match(/(UD-)?(I?Q\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|F16|BF16|\d+bit)/i);
+      const gm = m.meta || {};
       modelMeta.set(m.id, {
         status: (m.status && m.status.value) || 'ready',
         quant: qmatch ? qmatch[0].toUpperCase() : '--',
         kv: k && v ? `${k.toUpperCase()} / ${v.toUpperCase()}` : (k ? k.toUpperCase() : 'F16'),
-        split: ncmoe ? `CPU-MOE ${ncmoe}` : 'ALL GPU',
+        split: ncmoe && parseInt(ncmoe, 10) > 0 ? `CPU-MOE ${ncmoe}` : 'ALL GPU',
         cpuMoe: ncmoe ? parseInt(ncmoe, 10) || 0 : 0,
+        ngl: nglRaw !== null && nglRaw !== undefined ? parseInt(nglRaw, 10) : null,
+        nLayers: gm.n_layers || null,
+        nExperts: gm.n_experts || null,
+        nExpertsUsed: gm.n_experts_used || null,
       });
       const opt = document.createElement('option');
       opt.value = m.id;
